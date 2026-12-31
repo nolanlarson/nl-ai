@@ -1,0 +1,62 @@
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The tagged commit is on main
+        run: git merge-base --is-ancestor "$GITHUB_REF_NAME^{commit}" origin/main
+      - name: The tag matches the version, and the changelog has an entry
+        run: python3 scripts/release_notes.py "$GITHUB_REF_NAME"
+
+  ci:
+    needs: verify
+    # zizmor prefers `$/`, but actionlint rejects it, and a release is a bad place to find out
+    # that something else does too. For a job-level call both mean "this commit".
+    uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository]
+
+  publish:
+    needs: ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write # to create the GitHub release
+    env:
+      UV_LOCKED: "1"
+      UV_VERSION: "0.13.x"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false # nothing cached by another run may reach a release
+      - name: Install the tag from GitHub, as an application would
+        run: >-
+          python3 scripts/check_package.py "git+$GITHUB_SERVER_URL/$GITHUB_REPOSITORY@$GITHUB_REF_NAME"
+          --python 3.12 --python 3.15
+      - run: make build
+      - name: Publish the GitHub release
+        run: |
+          python3 scripts/release_notes.py "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" dist/*.whl dist/*.tar.gz \
+            --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
+        env:
+          GH_TOKEN: ${{ github.token }}

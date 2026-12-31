@@ -1,0 +1,82 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "nl-ai"
+version = "0.0.1"
+description = "A provider-neutral Python foundation for building AI applications"
+readme = "README.md"
+requires-python = ">=3.12"
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Private :: Do Not Upload",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Typing :: Typed",
+]
+# A minimum is the oldest version CI tests. It must never be one with a known advisory,
+# because an application is free to install it. `make audit` checks this.
+dependencies = [
+    "opentelemetry-api>=1.45.2",
+    "pydantic>=2.12",
+    "pydantic-settings[yaml]>=2.14.2",
+]
+
+[project.optional-dependencies]
+llm = ["langchain-core>=1.9,<2", "langgraph>=1.3,<2"]
+gemini = ["nl-ai[llm]", "langchain-google-genai>=4.6"]
+web = ["fastapi>=0.160"]
+observability = ["opentelemetry-sdk>=1.45.2", "structlog>=25.5"]
+security = ["httpx>=0.28.1", "pyjwt[crypto]>=2.15"]
+google-cloud = ["google-cloud-firestore>=2.21"]
+
+[project.urls]
+Source = "https://github.com/nolanlarson/nl-ai"
+
+[dependency-groups]
+test = ["pytest>=9.0.3"]
+lint = ["mypy>=2.0", "ruff>=0.17", "zizmor>=1.25"]
+dev = [{ include-group = "lint" }, { include-group = "test" }]
+
+[tool.uv]
+required-version = ">=0.13.0"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/nl_ai"]
+
+[tool.hatch.build.targets.sdist]
+only-include = ["src", "tests", "scripts", "CHANGELOG.md"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "scripts", "tests"]
+# Snippets in the plans and decision records are illustrations, not code to rewrite.
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = [
+    "A", "ARG", "ASYNC", "B", "C4", "DTZ", "E", "F", "I", "N", "PIE",
+    "PT", "PTH", "RET", "RUF", "S", "SIM", "T20", "TID", "UP", "W",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Command-line tools print their results and run `uv`, `git`, and Python by design.
+"scripts/**" = ["S603", "S607", "T20"]
+"tests/**" = ["S101", "S603"]
+
+[tool.mypy]
+strict = true
+warn_unreachable = true
+python_version = "3.12"
+files = ["src", "scripts", "tests"]
+mypy_path = ["src", "scripts"]
+
+[tool.pytest.ini_options]
+minversion = "9.0"
+testpaths = ["tests"]
+pythonpath = ["scripts"]
+addopts = ["--strict-config", "--strict-markers", "--import-mode=importlib", "-ra"]
+filterwarnings = ["error"]
